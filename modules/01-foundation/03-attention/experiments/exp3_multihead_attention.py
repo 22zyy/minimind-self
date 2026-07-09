@@ -21,6 +21,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import math
+import matplotlib.pyplot as plt
+import numpy as np
 
 
 # ============================================================
@@ -53,6 +55,38 @@ class SimplifiedAttention(nn.Module):
 
         # 步骤 1: 投影到 Q, K, V
         # TODO(human)
+        xq = self.q_proj(x).view(batch_size, seq_len, self.num_heads, self.head_dim).transpose(1, 2)
+        xk = self.k_proj(x).view(batch_size, seq_len, self.num_kv_heads, self.head_dim).transpose(1, 2)
+        xv = self.v_proj(x).view(batch_size, seq_len, self.num_kv_heads, self.head_dim).transpose(1, 2)
+        
+#       [batch, seq_len, 64]          # 64 = 4头 × 16维，混在一起
+#       ↓ .view(batch, seq_len, 4, 16)
+#       [batch, seq_len, 4, 16]       # 头和维度分开了！
+#       ↓ .transpose(1, 2)
+#       [batch, 4, seq_len, 16]       # 把"头"维度放到前面，方便并行计算
+
+        # GQA: 扩展 K/V 以匹配 Q 的头数
+        if self.n_rep > 1:
+            xk = xk[:, :, None, :, :].expand(batch_size, self.num_kv_heads, self.n_rep, seq_len, self.head_dim).reshape(batch_size, self.num_heads, seq_len, self.head_dim)
+            xv = xv[:, :, None, :, :].expand(batch_size, self.num_kv_heads, self.n_rep, seq_len, self.head_dim).reshape(batch_size, self.num_heads, seq_len, self.head_dim)
+        #  xk[:, :, None, :, :] None 等价于 torch.unsqueeze，就是在那个位置插入一个大小为 1 的新维度：
+        # expand不真正复制内存，而是告诉Pytorch把这个维度当成了n_rep个头来处理。并且expand只能在维度为1的地方使用。
+        # reshape再把它们拉平为 [batch, num_heads, seq_len, head_dim]
+
+        # 完整流程图
+        # xk: [1, 2, 5, 16]           ← 2个KV头
+        #         │
+        #         │ [:, :, None, :, :]
+        #         ▼
+        #     [1, 2, 1, 5, 16]         ← 插入复制维度
+        #         │
+        #         │ .expand(1, 2, 2, 5, 16)
+        #         ▼
+        #     [1, 2, 2, 5, 16]         ← 每个KV头复制2份
+        #         │
+        #         │ .reshape(1, 4, 5, 16)
+        #         ▼
+        #     [1, 4, 5, 16]            ← 变成4个头，匹配Q！
 
         print(f"\n" + "="*60)
         print("📊 Attention 计算流程")
@@ -65,6 +99,7 @@ class SimplifiedAttention(nn.Module):
         # 步骤 2: 计算注意力分数
         # scores = Q @ K^T / sqrt(head_dim)
         scores = (xq @ xk.transpose(-2, -1)) / math.sqrt(self.head_dim)
+        # scores = xq @ xk.transpose(-2, -1) # 不做缩放因子
         print(f"\n注意力分数形状: {scores.shape}")
         print(f"分数范围: [{scores.min().item():.2f}, {scores.max().item():.2f}]")
 
@@ -144,6 +179,108 @@ def visualize_attention_pattern():
     print("  2. 每行权重加起来 = 1.0 (归一化)")
     print("  3. 越靠近对角线，权重通常越大（局部性）")
 
+def compare_gqa_mqa():
+    # 创建 GQA 和 MQA 的注意力层
+    gqa = SimplifiedAttention(hidden_size=64, num_heads=4, num_kv_heads=2)
+    mqa = SimplifiedAttention(hidden_size=64, num_heads=4, num_kv_heads=1)
+
+    x = torch.randn(1, 5, 64)
+
+    # 前向传播
+    with torch.no_grad():
+        gqa_output, gqa_attn_weights = gqa(x)
+        mqa_output, mqa_attn_weights = mqa(x)
+
+    # 打印输出形状
+    print("\n" + "="*60)
+    print("🔍 GQA vs MQA 输出形状对比")
+    print(f"GQA 输出形状: {gqa_output.shape}")
+    print(f"MQA 输出形状: {mqa_output.shape}")
+
+
+    # 打印注意力权重形状
+    print(f"GQA 注意力权重形状:\n {gqa_attn_weights.shape}")
+    print(f"MQA 注意力权重形状:\n {mqa_attn_weights.shape}")
+
+    # 对比注意力权重
+    print("\n📊 注意力权重对比 (第 0 个头):")
+    print(f"GQA 注意力权重: {gqa_attn_weights[0, 0]}")
+    print(f"MQA 注意力权重: {mqa_attn_weights[0, 0]}") 
+    print("\n")
+
+
+# ============================================================
+# 🎨 matplotlib 可视化：不同头的注意力模式
+# ============================================================
+def visualize_all_heads():
+    """
+    用 matplotlib 热力图可视化每个头的注意力模式
+    对比 GQA 和 MQA 的多头多样性
+    """
+    num_heads = 4
+    seq_len = 8
+    hidden_size = 64
+
+    positions = torch.arange(seq_len).float().unsqueeze(1)
+    x = torch.sin(positions * torch.linspace(0.5, 2.0, hidden_size)).unsqueeze(0)
+
+    gqa = SimplifiedAttention(hidden_size=hidden_size, num_heads=num_heads, num_kv_heads=2)
+    mqa = SimplifiedAttention(hidden_size=hidden_size, num_heads=num_heads, num_kv_heads=1)
+    gqa.eval()
+    mqa.eval()
+
+    with torch.no_grad():
+        _, gqa_weights = gqa(x)
+        _, mqa_weights = mqa(x)
+
+    fig, axes = plt.subplots(2, num_heads, figsize=(4 * num_heads, 8))
+    fig.suptitle('Multi-Head Attention Patterns: GQA vs MQA', fontsize=16, y=0.98)
+
+    for i in range(num_heads):
+        gqa_mat = gqa_weights[0, i].cpu().numpy()
+        mqa_mat = mqa_weights[0, i].cpu().numpy()
+
+        ax = axes[0, i]
+        im = ax.imshow(gqa_mat, cmap='Blues', vmin=0, vmax=1)
+        ax.set_title(f'GQA Head {i}', fontsize=12)
+        ax.set_xlabel('Key Position')
+        if i == 0:
+            ax.set_ylabel('Query Position')
+        for r in range(seq_len):
+            for c in range(seq_len):
+                if c <= r:
+                    ax.text(c, r, f'{gqa_mat[r, c]:.2f}', ha='center', va='center', fontsize=6, color='white' if gqa_mat[r, c] > 0.5 else 'black')
+
+        ax = axes[1, i]
+        ax.imshow(mqa_mat, cmap='Blues', vmin=0, vmax=1)
+        ax.set_title(f'MQA Head {i}', fontsize=12)
+        ax.set_xlabel('Key Position')
+        if i == 0:
+            ax.set_ylabel('Query Position')
+        for r in range(seq_len):
+            for c in range(seq_len):
+                if c <= r:
+                    ax.text(c, r, f'{mqa_mat[r, c]:.2f}', ha='center', va='center', fontsize=6, color='white' if mqa_mat[r, c] > 0.5 else 'black')
+
+    fig.colorbar(im, ax=axes, shrink=0.6, label='Attention Weight')
+    plt.tight_layout()
+    plt.savefig('/home/flor/minimind-notes/modules/01-foundation/03-attention/experiments/attention_heads.png', dpi=150, bbox_inches='tight')
+    print("\n🎨 热力图已保存到 attention_heads.png")
+
+    gqa_sims = []
+    mqa_sims = []
+    for i in range(num_heads):
+        for j in range(i + 1, num_heads):
+            gqa_sim = F.cosine_similarity(gqa_weights[0, i].flatten().unsqueeze(0), gqa_weights[0, j].flatten().unsqueeze(0)).item()
+            mqa_sim = F.cosine_similarity(mqa_weights[0, i].flatten().unsqueeze(0), mqa_weights[0, j].flatten().unsqueeze(0)).item()
+            gqa_sims.append(gqa_sim)
+            mqa_sims.append(mqa_sim)
+
+    print(f"\n📊 头间余弦相似度:")
+    print(f"   GQA 平均: {np.mean(gqa_sims):.4f}")
+    print(f"   MQA 平均: {np.mean(mqa_sims):.4f}")
+    print(f"   → MQA 头间相似度更高 = 多样性更低")
+
 
 # ============================================================
 # 📚 GQA (Grouped Query Attention) 解释
@@ -207,3 +344,9 @@ if __name__ == "__main__":
     print("  - GQA 平衡效果和效率")
     print("  - Causal mask 确保自回归生成")
     print("="*60)
+
+    # 3. 对比 GQA 和 MQA
+    compare_gqa_mqa()
+
+    # 4. matplotlib 可视化多头注意力
+    visualize_all_heads()

@@ -167,6 +167,12 @@ Attention 如何解决这个问题？
         print(f"  {name:6s}: {vec.numpy()}")
 
     # TODO(human)
+    Q = words
+    K = words
+    V = words
+
+    scores = Q @ K.T
+    attention_weights = F.softmax(scores, dim=-1)
 
     print("\n" + "="*70)
     print("观察:")
