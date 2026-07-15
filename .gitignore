@@ -54,4 +54,4 @@ node_modules/
 website/
 docs-minimind/
 requirements_fixed.txt
-test_speed.py
+test_speed.pymodules/02-architecture/03-train/results/*.pt
