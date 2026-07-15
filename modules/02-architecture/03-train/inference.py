@@ -44,6 +44,7 @@ spec.loader.exec_module(train_mod)
 
 ShakespearModel = train_mod.ShakespearModel
 CharTokenizer = train_mod.CharTokenizer
+BPETokenizer = train_mod.BPETokenizer
 
 
 def load_checkpoint(checkpoint_path, device):
@@ -51,17 +52,27 @@ def load_checkpoint(checkpoint_path, device):
     data = torch.load(checkpoint_path, map_location=device)
     model_state = data["model_state_dict"]
     config = data["config"]
-    stoi = data["tokenizer_stoi"]
     itos = data["tokenizer_itos"]
+    tokenizer_type = data.get("tokenizer_type", "char")  # 老 checkpoint 默认为 char
 
-    # 构造一个 tokenizer（不用从文本重新统计，直接用保存下来的映射）
-    tokenizer = object.__new__(CharTokenizer)
-    tokenizer.stoi = stoi
-    tokenizer.itos = itos
-    tokenizer.vocab_size = len(stoi)
-    tokenizer.chars = sorted(stoi.keys())
+    if tokenizer_type == "bpe":
+        # 重建 BPE 分词器：需要 itos + merges
+        merges = data.get("tokenizer_merges", [])
+        tokenizer = object.__new__(BPETokenizer)
+        tokenizer.itos = itos
+        tokenizer.vocab_size = len(itos)
+        tokenizer.stoi = {v: k for k, v in itos.items()}
+        tokenizer.merges = merges
+        tokenizer.merge_lookup = {pair: new_id for pair, new_id in merges}
+    else:
+        # 重建 CharTokenizer：只用 itos 就够了
+        tokenizer = object.__new__(CharTokenizer)
+        tokenizer.stoi = {v: k for k, v in itos.items()}
+        tokenizer.itos = itos
+        tokenizer.vocab_size = len(itos)
+        tokenizer.chars = sorted([itos[i] for i in itos])
 
-    return model_state, config, tokenizer
+    return model_state, config, tokenizer, tokenizer_type
 
 
 @torch.no_grad()
@@ -94,13 +105,21 @@ def generate_stream(
         yield next_char
 
 
+def _find_latest_model(results_dir: Path) -> Path:
+    pt_files = sorted(results_dir.glob("*_model.pt"), key=lambda p: p.stat().st_mtime)
+    if not pt_files:
+        return results_dir / "shakespear_model.pt"
+    return pt_files[-1]
+
+
 def main():
-    parser = argparse.ArgumentParser(description="和 Shakespeare 预训练模型做续写交互")
+    parser = argparse.ArgumentParser(description="和预训练模型做续写交互")
+    default_model = _find_latest_model(TRAIN_SCRIPT.parent / "results")
     parser.add_argument(
         "--checkpoint",
         type=str,
-        default=str(TRAIN_SCRIPT.parent / "results" / "shakespear_model.pt"),
-        help="权重文件路径（默认：results/shakespear_model.pt）",
+        default=str(default_model),
+        help=f"权重文件路径（默认自动用最新的模型：{default_model.name}）",
     )
     parser.add_argument("--use_flash", action="store_true", help="用 FlashAttention 推理，更快")
     parser.add_argument("--temperature", type=float, default=0.7, help="采样温度（越小越保守，越大越有创造性）")
@@ -113,20 +132,9 @@ def main():
     device = "cpu" if args.cpu else ("cuda" if torch.cuda.is_available() else "cpu")
     print(f"设备：{device}")
     print(f"Attention：{'FlashAttention (SDPA)' if args.use_flash else 'CausalSelfAttention (标准)'}")
-    print(f"温度={args.temperature}, top_k={args.top_k}, 每次最多生成={args.max_new_tokens} 字符")
+    print(f"温度={args.temperature}, top_k={args.top_k}, 每次最多生成={args.max_new_tokens} token")
 
-    # --- 加载数据 + tokenizer ---
-    # CharTokenizer 需要从完整文本构造（训练脚本里的做法）。
-    # 我们复用训练脚本里的 get_experiment_data，然后构建 tokenizer。
-    # 注意：训练脚本里 sys.path 是针对它自己的目录写的，所以这里要确保能 import。
-    project_root = TRAIN_SCRIPT.resolve().parents[3]
-    if str(project_root) not in sys.path:
-        sys.path.append(str(project_root))
-    from modules.common.data_sources import get_experiment_data
-    text = get_experiment_data("shakespeare")
-    tokenizer = CharTokenizer(text)
-
-    # --- 建模型 + 加载权重 ---
+    # --- 建模型 + 加载权重 + tokenizer ---
     ckpt_path = Path(args.checkpoint)
     if not ckpt_path.exists():
         print(f"\n⚠️  找不到权重文件：{ckpt_path}")
@@ -134,16 +142,8 @@ def main():
         print("  或者用 `--checkpoint 路径` 指定正确的 pt 文件。")
         sys.exit(1)
 
-    state_dict, saved_config, saved_tokenizer_data = None, None, None
     try:
-        raw = torch.load(ckpt_path, map_location=device)
-        state_dict = raw["model_state_dict"]
-        saved_config = raw["config"]
-        # 如果 checkpoint 里存了 tokenizer 映射，用它（保险）
-        if "tokenizer_stoi" in raw:
-            tokenizer.stoi = raw["tokenizer_stoi"]
-            tokenizer.itos = raw["tokenizer_itos"]
-            tokenizer.vocab_size = len(tokenizer.stoi)
+        state_dict, saved_config, tokenizer, tokenizer_type = load_checkpoint(ckpt_path, device)
     except Exception as e:
         print(f"⚠️  权重文件读取失败：{e}")
         sys.exit(1)
@@ -155,7 +155,8 @@ def main():
     ffn_mult = saved_config.get("ffn_mult", 4)  # 老的 checkpoint 没有 ffn_mult，默认 4
     vocab_size = saved_config.get("vocab_size", tokenizer.vocab_size)
 
-    print(f"\n模型配置：dim={dim}, heads={heads}, depth={depth}, block_size={block_size}, ffn_mult={ffn_mult}, vocab={vocab_size}")
+    print(f"\n分词器：{tokenizer_type}（vocab_size={tokenizer.vocab_size}）")
+    print(f"模型配置：dim={dim}, heads={heads}, depth={depth}, block_size={block_size}, ffn_mult={ffn_mult}")
 
     model = ShakespearModel(
         vocab_size, dim, heads,
@@ -189,10 +190,15 @@ def main():
                 break
 
             # 把用户输入转成 id 序列
+            # 用分词器的 encode 方法（BPE 需要先做字符 token 再合并，char 直接映射）
             try:
-                prompt_ids = [tokenizer.stoi[c] for c in prompt]
-            except KeyError as e:
-                print(f"⚠️  输入里的字符 '{e.args[0]}' 不在词表里（训练数据里没有），跳过。")
+                prompt_ids = tokenizer.encode(prompt)
+            except Exception as e:
+                print(f"⚠️  输入编码失败：{e}")
+                continue
+
+            if len(prompt_ids) == 0:
+                print("⚠️  输入编码后是空的，换一个输入试试。")
                 continue
 
             print(f"\n[模型续写中...]\n")
