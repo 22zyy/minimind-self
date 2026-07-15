@@ -505,7 +505,7 @@ def run(quick: bool, use_flash: bool, big: bool, cpu: bool = False, tokenizer_ty
     start_time = time.time()
     best_val_loss = float('inf')
     patience = 0           # 从这里初始化，只初始化一次
-    max_patience = 15       # 连续15次没变好就停止
+    max_patience = 10       # 连续10次没变好就停止
 
     for step in range(max_steps):
         x, y = get_batch(train_data, block_size, batch_size, device)

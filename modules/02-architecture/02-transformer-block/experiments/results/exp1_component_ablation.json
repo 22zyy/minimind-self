@@ -2,14 +2,14 @@
   "seed": 42,
   "steps": 600,
   "final_losses": {
-    "full_block": 0.014783983118832111,
-    "without_mixer": 0.031624555587768555,
-    "without_ffn": 0.024081384763121605,
-    "without_residual": 1.0024768114089966
+    "full_block": 0.014783982187509537,
+    "without_mixer": 0.0316258929669857,
+    "without_ffn": 0.024081379175186157,
+    "without_residual": 1.0025354623794556
   },
   "improvement_ratios": {
-    "without_mixer": 2.139109286961009,
-    "without_ffn": 1.6288834050714176,
-    "without_residual": 67.80830330711235
+    "without_mixer": 2.139199883080575,
+    "without_ffn": 1.628883129711267,
+    "without_residual": 67.81227477576795
   }
 }

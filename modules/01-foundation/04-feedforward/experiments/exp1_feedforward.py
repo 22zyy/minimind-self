@@ -153,22 +153,48 @@ print(f"输入（3个词的向量）:")
 for i, word in enumerate(["我", "爱", "编程"]):
     print(f"  {word}: {x[i].tolist()}")
 
-# 简单的 FFN
-ffn = nn.Sequential(
+# 方案 A：传统 FFN（ReLU 激活）
+ffn_relu = nn.Sequential(
     nn.Linear(4, 8, bias=False),   # 扩张
-    nn.ReLU(),                      # 激活
+    nn.ReLU(),                      # ReLU 激活
     nn.Linear(8, 4, bias=False)    # 压缩
 )
 
-output = ffn(x)
-print(f"\n输出（经过 FeedForward 后）:")
+output_relu = ffn_relu(x)
+print(f"\n方案 A：传统 FFN（ReLU 激活）")
 for i, word in enumerate(["我", "爱", "编程"]):
-    print(f"  {word}: {output[i].tolist()}")
+    print(f"  {word}: {output_relu[i].tolist()}")
+
+# 方案 B：SwiGLU FFN（SiLU 激活 + 门控）
+class DemoSwiGLU(nn.Module):
+    def __init__(self, dim=4, hidden_dim=8):
+        super().__init__()
+        self.gate_proj = nn.Linear(dim, hidden_dim, bias=False)
+        self.up_proj = nn.Linear(dim, hidden_dim, bias=False)
+        self.down_proj = nn.Linear(hidden_dim, dim, bias=False)
+
+    def forward(self, x):
+        gate = self.gate_proj(x)
+        up = self.up_proj(x)
+        hidden = F.silu(gate) * up
+        output = self.down_proj(hidden)
+        return output
+
+ffn_swiglu = DemoSwiGLU(dim=4, hidden_dim=8)
+
+output_swiglu = ffn_swiglu(x)
+print(f"\n方案 B：SwiGLU FFN（SiLU 激活 + 门控）")
+for i, word in enumerate(["我", "爱", "编程"]):
+    print(f"  {word}: {output_swiglu[i].tolist()}")
 
 print(f"\n关键观察：")
-print(f"  1. 每个词独立处理（没有词与词的交互）")
+print(f"  1. 两种 FFN 都对每个词独立处理（没有词与词的交互）")
 print(f"  2. 输入输出维度相同（4维 → 4维）")
 print(f"  3. 但内容完全不同（经过了非线性变换）")
+print(f"\nReLU vs SwiGLU 对比：")
+print(f"  ReLU:   简单截断负值，计算快，但可能丢失信息")
+print(f"  SwiGLU: SiLU 平滑激活 + 门控机制，表达能力更强")
+print(f"          MiniMind 采用的就是 SwiGLU")
 
 # ============================================================
 # 5. 总结

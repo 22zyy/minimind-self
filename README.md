@@ -2,6 +2,8 @@
 
 # 🧠 MiniMind | 大模型训练原理教程
 
+> 📌 本项目基于 [joyehuang/minimind-notes](https://github.com/joyehuang/minimind-notes) 二次开发，原始代码来源于 [jingyaogong/minimind](https://github.com/jingyaogong/minimind) 。遵循 MIT License。
+
 <p>
   <strong>从 0 到 1 深度理解大模型：不是"抄代码手册"，而是原理优先的实验室</strong>
 </p>

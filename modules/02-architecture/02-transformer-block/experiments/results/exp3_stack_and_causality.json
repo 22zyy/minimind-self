@@ -14,7 +14,7 @@
         16
       ],
       "past_output_max_difference_after_future_change": 0.0,
-      "input_gradient_norm": 4.1370835788256954e-06,
+      "input_gradient_norm": 4.112372607778525e-06,
       "parameter_count": 6224
     },
     {
@@ -30,7 +30,7 @@
         16
       ],
       "past_output_max_difference_after_future_change": 0.0,
-      "input_gradient_norm": 3.775867980948533e-06,
+      "input_gradient_norm": 3.74791375179484e-06,
       "parameter_count": 24848
     },
     {
@@ -46,7 +46,7 @@
         16
       ],
       "past_output_max_difference_after_future_change": 0.0,
-      "input_gradient_norm": 1.1877851875397027e-06,
+      "input_gradient_norm": 1.1640543107205303e-06,
       "parameter_count": 49680
     }
   ]

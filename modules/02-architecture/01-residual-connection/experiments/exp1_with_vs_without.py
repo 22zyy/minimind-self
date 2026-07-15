@@ -39,7 +39,7 @@ class ResidualNetwork(nn.Module):
 
     def __init__(self, dim: int, depth: int, residual_scale: float = 0.1):
         super().__init__()
-        self.layers = nn.ModuleList([nn.Linear(dim, dim) for _ in range(depth)])
+        self.layers = nn.ModuleList([nn.Linear(dim, dim) for _ in range(depth)]) # 每个层的线性变换
         self.residual_scale = residual_scale
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:

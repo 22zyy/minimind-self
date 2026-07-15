@@ -8,27 +8,27 @@
   ],
   "measurements": {
     "2": {
-      "plain_cosine_similarity": -0.031151102855801582,
-      "residual_cosine_similarity": 0.9995551109313965,
-      "plain_output_rms": 0.19859176874160767,
-      "residual_output_rms": 0.9975888729095459
+      "plain_cosine_similarity": -0.031151089817285538,
+      "residual_cosine_similarity": 0.9995551705360413,
+      "plain_output_rms": 0.19859175384044647,
+      "residual_output_rms": 0.9975889325141907
     },
     "8": {
-      "plain_cosine_similarity": -0.07750372588634491,
+      "plain_cosine_similarity": -0.07750371843576431,
       "residual_cosine_similarity": 0.9982789754867554,
       "plain_output_rms": 0.002792665269225836,
       "residual_output_rms": 0.998943030834198
     },
     "32": {
-      "plain_cosine_similarity": 0.004255461506545544,
-      "residual_cosine_similarity": 0.9936506748199463,
-      "plain_output_rms": 1.4811571413808622e-10,
-      "residual_output_rms": 0.9998953938484192
+      "plain_cosine_similarity": 0.004255469888448715,
+      "residual_cosine_similarity": 0.9936507344245911,
+      "plain_output_rms": 1.481158390381765e-10,
+      "residual_output_rms": 0.9998953342437744
     },
     "64": {
-      "plain_cosine_similarity": 1.1951017432620947e-12,
+      "plain_cosine_similarity": 1.1951028274642672e-12,
       "residual_cosine_similarity": 0.9861221313476562,
-      "plain_output_rms": 4.189976441019098e-20,
+      "plain_output_rms": 4.189978056606232e-20,
       "residual_output_rms": 1.0146429538726807
     }
   },

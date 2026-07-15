@@ -2,6 +2,8 @@
 
 # 🧠 MiniMind | LLM Training Principles Tutorial
 
+> 📌 This project is a fork of [joyehuang/minimind-notes](https://github.com/joyehuang/minimind-notes), originally derived from [jingyaogong/minimind](https://github.com/jingyaogong/minimind). Licensed under MIT License.
+
 <p>
   <strong>From 0 to 1: Understanding Large Models - Not a "copy-paste" manual, but a principle-first experimental lab</strong>
   <br>

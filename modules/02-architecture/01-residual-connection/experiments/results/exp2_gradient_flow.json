@@ -4,10 +4,10 @@
   "plain": {
     "input_gradient_norm": 0.0,
     "middle_gradient_norm": 0.0,
-    "output_gradient_norm": 2.3211572078876653e-16,
+    "output_gradient_norm": 2.3211564137942773e-16,
     "flow_ratio": 0.0,
     "minimum_gradient_norm": 0.0,
-    "maximum_gradient_norm": 2.3211572078876653e-16
+    "maximum_gradient_norm": 2.3211564137942773e-16
   },
   "residual": {
     "input_gradient_norm": 0.07108626514673233,
